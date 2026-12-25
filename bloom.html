@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>для тебя 🌸</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+body{display:flex;flex-direction:column;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+#c{flex:1;min-height:0;width:100%}
+#ed{margin:0 14px calc(22px + env(safe-area-inset-bottom));height:170px;background:#0d0e13;border:1px solid #23242b;border-radius:14px;overflow:hidden;flex:none}
+#bar{display:flex;align-items:center;gap:7px;padding:12px 14px;color:#777b86;font-size:12px;border-bottom:1px solid #1d1e25}
+#bar i{width:10px;height:10px;border-radius:50%}
+#view{height:128px;overflow:hidden}
+.l{height:19px;line-height:19px;font-size:11px;white-space:pre;color:#c3c7d1}
+.l b{display:inline-block;width:30px;margin-right:10px;text-align:right;font-weight:400;color:#444751}
+.on{background:#171823}
+.k{color:#e0638f}.n{color:#d9a066}.s{color:#98c379}.f{color:#6cb0e8}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ed">
+  <div id="bar"><i style="background:#e0454f"></i><i style="background:#e2a930"></i><i style="background:#2fc04a"></i><span>&nbsp;bloom.py — main()</span></div>
+  <div id="view"><div id="code"></div></div>
+</div>
+<script type="text/plain" id="src">import math
+from screen import Screen, grid
+WORD = "для тебя "
+LAYERS = [(3, .30), (4, .42), (5, .55), (5, .67), (6, .80)]
+
+def petal(layer, i, u, v, bloom):
+    k, length = LAYERS[layer]
+    phi = 2 * math.pi * i / k + layer * 0.07
+    tilt = mix(0.06, 0.30 + layer * 0.21, ease(bloom))
+    a = tilt + curl(layer, bloom) * u * u
+    width = length * math.sin(math.pi * u) ** 0.75
+    return rotate(phi, along(u * length, a), v * width)
+
+def shade(normal, light=(-0.45, -0.70, 0.55)):
+    diffuse = max(0.0, dot(normal, light))
+    rim = (1 - abs(normal.y)) ** 2 * 0.35
+    return 0.10 + 0.78 * diffuse + rim
+
+def render(screen, t):
+    bloom = ease((t - 0.7) / 4.3)
+    zbuf = [[math.inf] * screen.cols for _ in range(screen.rows)]
+    for layer, (k, _) in enumerate(LAYERS):
+        for i in range(k):
+            for u, v in grid(16, 13):
+                p, n = petal(layer, i, u, v, bloom), normal(layer, i, u, v)
+                x, y, depth = project(p, yaw=t * 0.45)
+                if depth < zbuf[y][x]:
+                    zbuf[y][x] = depth
+                    ch = WORD[(x + y * 3) % len(WORD)]
+                    screen.put(x, y, ch, pink(shade(n)))
+    screen.glow(radius=5, strength=0.55)
+
+def dissolve(screen, t, dt):
+    for p in screen.particles():
+        p.vx += 60 * dt
+        p.x += p.vx * dt
+        p.y += math.sin(t * 3 + p.phase) * 18 * dt
+        p.fade(1.7)
+
+def main():
+    screen = Screen(title="для тебя:")
+    while screen.open:
+        t = screen.time % 15
+        render(screen, t) if t < 10.6 else dissolve(screen, t, screen.dt)
+        screen.flip(fps=60)</script>
+<script>
+window.Telegram?.WebApp?.expand?.();
+
+// панель с кодом
+const lines = document.getElementById('src').textContent.split('\n');
+const hl = s => s.replace(/</g,'&lt;').replace(
+  /("[^"]*")|\b(import|from|def|return|for|in|if|else|while)\b|\b(\d*\.?\d+)\b|\b([a-z_]+)(?=\()/g,
+  (m,s,k,n,f) => `<span class="${s?'s':k?'k':n?'n':'f'}">${m}</span>`);
+const code = document.getElementById('code');
+code.innerHTML = lines.map((l,i)=>`<div class="l"><b>${i+1}</b>${hl(l)}</div>`).join('');
+let active = 0;
+
+// роза
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const layer = document.createElement('canvas'), lx = layer.getContext('2d');
+const glow = document.createElement('canvas'), gx = glow.getContext('2d');
+const WORD = 'для тебя ';
+const LAYERS = [[3,.30],[4,.42],[5,.55],[5,.67],[6,.80]];
+let W, H, dpr, cw, ch, cols, rows;
+function resize(){
+  dpr = Math.min(devicePixelRatio||1, 2);
+  W = cv.clientWidth; H = cv.clientHeight;
+  for (const c of [cv,layer]) { c.width = W*dpr; c.height = H*dpr; }
+  glow.width = Math.max(1,W/4|0); glow.height = Math.max(1,H/4|0);
+  cw = Math.min(W,H*1.1)/78; ch = cw*1.55;
+  cols = Math.ceil(W/cw); rows = Math.ceil(H/ch);
+  lx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize', resize); resize();
+
+const clamp = x => Math.max(0,Math.min(1,x));
+const ease = x => { x = clamp(x); return x*x*(3-2*x); };
+const mix = (a,b,t) => a+(b-a)*t;
+
+function petal(l,i,u,v,bloom){
+  const [k,len] = LAYERS[l];
+  const phi = 2*Math.PI*i/k + l*1.07;
+  const tilt = mix(.06, .30+l*.21, bloom);
+  const a = tilt + mix(-.25, -.65+l*.3, bloom)*u*u;
+  const w = v*len*.62*Math.pow(Math.max(0,Math.sin(Math.PI*Math.min(u,.93))),.6);
+  const r = u*len*Math.sin(a) + .04 - w*w*.25;
+  const h = u*len*Math.cos(a) + w*w*.55 - l*.035;
+  const c = Math.cos(phi), s = Math.sin(phi);
+  return [r*c - w*s, h, r*s + w*c];
+}
+
+const PITCH = .95, cp = Math.cos(PITCH), sp = Math.sin(PITCH);
+function view([x,y,z], yaw){
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const X = x*c - z*s, Z = x*s + z*c;
+  return [X, y*sp - Z*cp, y*cp + Z*sp]; // вправо, вверх, к зрителю
+}
+
+function color(s){
+  const stops = [[0,[70,0,30]],[.35,[170,10,80]],[.65,[255,45,140]],[.85,[255,135,195]],[1.05,[255,245,250]]];
+  for (let i=1;i<stops.length;i++){
+    const [a,A]=stops[i-1], [b,B]=stops[i];
+    if (s<=b || i===stops.length-1){
+      const t = clamp((s-a)/(b-a));
+      return `rgb(${A.map((c,j)=>mix(c,B[j],t)|0)})`;
+    }
+  }
+}
+
+let cells = [], parts = null;
+
+function render(t){
+  const bloom = ease((t-.7)/4.3), yaw = t*.45;
+  const z = new Float32Array(cols*rows).fill(-1e9), sh = new Float32Array(cols*rows);
+  const S = Math.min(W,H*1.1)*.66, ox = W/2, oy = H*.56 + S*.08*bloom;
+  LAYERS.forEach(([k],l)=>{
+    for (let i=0;i<k;i++)
+      for (let a=1;a<=30;a++){
+        const u = a/30;
+        for (let b=0;b<=26;b++){
+          const v = b/13-1;
+          const p = view(petal(l,i,u,v,bloom), yaw);
+          const x = (ox + p[0]*S)/cw | 0, y = (oy - p[1]*S)/ch | 0;
+          const id = y*cols+x;
+          if (x<0||y<0||x>=cols||y>=rows||p[2]<=z[id]) continue;
+          const q = view(petal(l,i,u+.02,v,bloom), yaw), r = view(petal(l,i,u,v+.04,bloom), yaw);
+          const d = q.map((n,j)=>n-p[j]), e = r.map((n,j)=>n-p[j]);
+          let nx = d[1]*e[2]-d[2]*e[1], ny = d[2]*e[0]-d[0]*e[2], nz = d[0]*e[1]-d[1]*e[0];
+          const m = (nz<0?-1:1)*(Math.hypot(nx,ny,nz)||1);
+          nx/=m; ny/=m; nz/=m;
+          const diff = Math.max(0, -.45*nx + .70*ny + .55*nz);
+          const rim = (1-Math.abs(ny))**2*.35;
+          const edge = u>.88 || Math.abs(v)>.85 ? .18 : 0;
+          z[id] = p[2];
+          sh[id] = (.10 + .78*diff + rim + edge) * (.45 + .55*u);
+        }
+      }
+  });
+  cells = [];
+  for (let y=0;y<rows;y++) for (let x=0;x<cols;x++){
+    const id = y*cols+x;
+    if (z[id] < -1e8) continue;
+    let c = WORD[(x+y*3)%WORD.length];
+    if (c===' ') c = sh[id]>.55 ? '*' : ':';
+    cells.push({x:x*cw, y:y*ch, c, col:color(sh[id])});
+  }
+  const top = view([0,.12,0], yaw);
+  cells.push({x:ox+top[0]*S, y:oy-top[1]*S, c:'я', col:'#ffe36e'});
+}
+
+function paint(list){
+  lx.clearRect(0,0,W,H);
+  lx.font = `700 ${cw*1.45}px ui-monospace,Menlo,monospace`;
+  lx.textBaseline = 'top';
+  for (const p of list){
+    lx.globalAlpha = p.a ?? 1;
+    lx.fillStyle = p.col;
+    lx.fillText(p.c, p.x, p.y);
+  }
+  lx.globalAlpha = 1;
+  gx.clearRect(0,0,glow.width,glow.height);
+  gx.drawImage(layer,0,0,glow.width,glow.height);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.drawImage(layer,0,0);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = .55;
+  ctx.drawImage(glow,0,0,cv.width,cv.height);
+  ctx.globalAlpha = 1;
+}
+
+let start, last = 0;
+function frame(now){
+  start ??= now;
+  const t = ((now-start)/1000) % 15;
+  const dt = Math.min(.05, (now-last)/1000); last = now;
+  if (t < 10.6){
+    parts = null; render(t); paint(cells);
+  } else {
+    parts ??= cells.map(c=>({...c, a:1, vx:Math.random()*50-35, phase:Math.random()*6.28}));
+    for (const p of parts){
+      p.vx += 60*dt;
+      p.x += p.vx*dt;
+      p.y += Math.sin(t*3+p.phase)*18*dt;
+      p.a = Math.max(0, p.a - dt/1.7*(.5+p.phase/6.28));
+    }
+    paint(parts);
+  }
+  const n = Math.min(lines.length-1, t/15*lines.length|0);
+  code.children[active].classList.remove('on');
+  code.children[active = n].classList.add('on');
+  code.style.transform = `translateY(${-Math.max(0, Math.min(n-3, lines.length-6.7))*19}px)`;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
